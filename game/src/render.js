@@ -79,6 +79,15 @@ function drawPitch(ctx) {
     ctx.fillStyle = i % 2 ? '#1f6a38' : '#1c6234';
     ctx.fillRect(x + (w / 10) * i, y, w / 10, h);
   }
+  // Subtle deterministic turf grain over the mow stripes: tiny light and
+  // dark speckles from a fixed seed, so the grass reads as texture at full
+  // size without ever looking noisy or changing between frames.
+  const grain = makeRng(9917);
+  for (let i = 0; i < 1150; i++) {
+    const gx = x + grain() * w, gy = y + grain() * h;
+    ctx.fillStyle = grain() < 0.5 ? 'rgba(255,255,240,0.030)' : 'rgba(0,20,8,0.038)';
+    ctx.fillRect(gx, gy, 2.2, 3.2);
+  }
   ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3;
   ctx.strokeRect(x, y, w, h);
   ctx.beginPath(); ctx.moveTo(CENTRE.x, y); ctx.lineTo(CENTRE.x, y + h); ctx.stroke();
@@ -91,10 +100,29 @@ function drawPitch(ctx) {
     ctx.strokeRect(Math.min(gx, gx + dir * 58), y + h / 2 - 62, 58, 124);    // six-yard box
     ctx.beginPath(); ctx.arc(gx + dir * 104, CENTRE.y, 4, 0, 6.29); ctx.fill();
     ctx.beginPath(); ctx.arc(gx + dir * 150, CENTRE.y, 52, dir > 0 ? -0.93 : Math.PI - 0.93, dir > 0 ? 0.93 : Math.PI + 0.93); ctx.stroke();
-    // Corner arcs.
-    for (const cy of [y, y + h]) {
-      ctx.beginPath(); ctx.arc(gx, cy, 14, 0, 6.29); ctx.stroke();
-    }
+  }
+  // True corner arcs: full circles clipped to the pitch rectangle, so only
+  // the quarter inside the field is ever drawn — nothing spills outside.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3;
+  for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+    ctx.beginPath(); ctx.arc(cx, cy, 14, 0, 6.29); ctx.stroke();
+  }
+  ctx.restore();
+  // Corner flags: a short pole at each corner with a small triangular flag
+  // pointing infield, teal and coral alternating around the ground.
+  const corners = [
+    { cx: x, cy: y, dir: 1, c: TEAMS[0].kit }, { cx: x + w, cy: y, dir: -1, c: TEAMS[1].kit },
+    { cx: x + w, cy: y + h, dir: -1, c: TEAMS[0].kit }, { cx: x, cy: y + h, dir: 1, c: TEAMS[1].kit },
+  ];
+  for (const f of corners) {
+    ctx.strokeStyle = '#e8ecf4'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(f.cx, f.cy); ctx.lineTo(f.cx, f.cy - 17); ctx.stroke();
+    ctx.fillStyle = f.c;
+    ctx.beginPath();
+    ctx.moveTo(f.cx, f.cy - 17); ctx.lineTo(f.cx, f.cy - 9); ctx.lineTo(f.cx + f.dir * 11, f.cy - 13);
+    ctx.closePath(); ctx.fill();
   }
 }
 
@@ -141,9 +169,22 @@ function drawPlayers(ctx, world, input, time) {
     ctx.save();
     ctx.translate(p.x, p.y - bounce);
     ctx.rotate(dive);
-    const legSwing = Math.sin(p.runPhase) * 4;
+    // Run-cycle legs: a player in motion gets two leg strokes swung apart
+    // by the run phase (one forward, one back); an idle player keeps the
+    // quiet standing stance.
+    const speed = Math.hypot(p.vx, p.vy);
+    const moving = speed > 14 || p.cheerT > 0 || p.diveT > 0;
     ctx.strokeStyle = team.shorts; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(-4, 11 + legSwing * 0.4); ctx.moveTo(0, 4); ctx.lineTo(4, 11 - legSwing * 0.4); ctx.stroke();
+    ctx.beginPath();
+    if (moving) {
+      const stride = Math.sin(p.runPhase) * 6.5;
+      ctx.moveTo(0, 4); ctx.lineTo(stride, 12.5);
+      ctx.moveTo(0, 4); ctx.lineTo(-stride, 12.5);
+    } else {
+      ctx.moveTo(0, 4); ctx.lineTo(-4, 11);
+      ctx.moveTo(0, 4); ctx.lineTo(4, 11);
+    }
+    ctx.stroke();
     ctx.fillStyle = kit;
     ctx.beginPath(); ctx.arc(0, 0, PLAYER_R, 0, 6.29); ctx.fill();
     ctx.fillStyle = team.trim;
@@ -178,8 +219,11 @@ function drawPlayers(ctx, world, input, time) {
 
 function drawBall(ctx, world) {
   const b = world.ball;
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
-  ctx.beginPath(); ctx.ellipse(b.x, b.y + 7, BALL_R + 1, 4, 0, 0, 6.29); ctx.fill();
+  // Crisp drop shadow offset and softened by the ball's height, so a ball
+  // in flight still reads against the turf and never gets lost.
+  const lift = Math.max(0, b.z);
+  ctx.fillStyle = `rgba(0,0,0,${Math.max(0.16, 0.38 - lift * 0.004)})`;
+  ctx.beginPath(); ctx.ellipse(b.x + lift * 0.22, b.y + 7 + lift * 0.12, BALL_R + 1 - Math.min(2, lift * 0.03), 4, 0, 0, 6.29); ctx.fill();
   const r = BALL_R + b.z * 0.03;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(b.x, b.y - b.z * 0.5, r, 0, 6.29); ctx.fill();
@@ -191,6 +235,9 @@ function drawBall(ctx, world) {
   }
   ctx.strokeStyle = 'rgba(20,20,30,0.5)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(b.x, b.y - b.z * 0.5, r, 0, 6.29); ctx.stroke();
+  // Light rim on the upper-left of the ball so it pops off the grass.
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(b.x, b.y - b.z * 0.5, r - 0.8, Math.PI * 0.95, Math.PI * 1.55); ctx.stroke();
 }
 
 function drawScoreboard(ctx, world) {
@@ -215,11 +262,21 @@ function drawScoreboard(ctx, world) {
   roundRect(ctx, VIEW_W / 2 - 44, 56, 88, 17, 6); ctx.fill();
   ctx.fillStyle = '#dfe5ef';
   ctx.fillText(halfLabel, VIEW_W / 2, 69);
-  ctx.textAlign = 'left';
-  ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#e8ecf4';
-  ctx.fillText('LANTERN LEAGUE', 18, 36);
+  // Wordmarks on subtle dark pills so the crowd dots never crowd the text.
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  const leftWord = 'LANTERN LEAGUE';
+  const rightWord = world.phase === 'title' ? 'PRESS ENTER' : 'NIGHT CUP';
+  const lw = ctx.measureText(leftWord).width, rw = ctx.measureText(rightWord).width;
+  ctx.fillStyle = 'rgba(8,10,16,0.78)';
+  roundRect(ctx, 10, 17, lw + 18, 27, 9); ctx.fill();
+  roundRect(ctx, VIEW_W - 10 - (rw + 18), 17, rw + 18, 27, 9); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,224,102,0.28)'; ctx.lineWidth = 1;
+  roundRect(ctx, 10, 17, lw + 18, 27, 9); ctx.stroke();
+  roundRect(ctx, VIEW_W - 10 - (rw + 18), 17, rw + 18, 27, 9); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.fillStyle = '#e8ecf4';
+  ctx.fillText(leftWord, 19, 36);
   ctx.textAlign = 'right';
-  ctx.fillText(world.phase === 'title' ? 'PRESS ENTER' : 'NIGHT CUP', VIEW_W - 18, 36);
+  ctx.fillText(rightWord, VIEW_W - 19, 36);
   ctx.textAlign = 'left';
 }
 
@@ -250,16 +307,18 @@ function drawGoalBanner(ctx, world) {
   const t = world.phaseT;
   const scale = t < 0.25 ? 0.6 + t * 1.6 : 1;
   ctx.save();
-  ctx.translate(CENTRE.x, 200); ctx.scale(scale, scale);
+  // Narrower, shorter banner parked up toward the scoreboard, so no
+  // player on the pitch is ever fully hidden behind it.
+  ctx.translate(CENTRE.x, 140); ctx.scale(scale, scale);
   ctx.fillStyle = 'rgba(8,10,16,0.82)';
-  roundRect(ctx, -230, -52, 460, 104, 14); ctx.fill();
-  ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3; roundRect(ctx, -230, -52, 460, 104, 14); ctx.stroke();
+  roundRect(ctx, -188, -40, 376, 80, 12); ctx.fill();
+  ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3; roundRect(ctx, -188, -40, 376, 80, 12); ctx.stroke();
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffe066'; ctx.font = 'bold 56px system-ui, sans-serif';
-  ctx.fillText('GOAL!', 0, 12);
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 19px system-ui, sans-serif';
+  ctx.fillStyle = '#ffe066'; ctx.font = 'bold 42px system-ui, sans-serif';
+  ctx.fillText('GOAL!', 0, 4);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui, sans-serif';
   const scorer = TEAMS[world.lastGoalTeam];
-  ctx.fillText(`${scorer.name} score!  ${TEAMS[0].code} ${world.score[0]} — ${world.score[1]} ${TEAMS[1].code}`, 0, 40);
+  ctx.fillText(`${scorer.name} score!  ${TEAMS[0].code} ${world.score[0]} — ${world.score[1]} ${TEAMS[1].code}`, 0, 29);
   ctx.restore(); ctx.textAlign = 'left';
 }
 
@@ -275,26 +334,28 @@ function drawCentreBanner(ctx, title, sub) {
 }
 
 function drawFullTime(ctx, world) {
-  ctx.fillStyle = 'rgba(6,8,14,0.45)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  panel(ctx, VIEW_W / 2 - 280, 196, 560, 300);
+  // Lighter dim and a card at most 55% of the pitch width (520 of 980), so
+  // the pitch and the players staged around the card stay clearly visible.
+  ctx.fillStyle = 'rgba(6,8,14,0.26)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  panel(ctx, VIEW_W / 2 - 260, 200, 520, 292);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffe066'; ctx.font = 'bold 40px system-ui, sans-serif';
-  ctx.fillText('FULL TIME', CENTRE.x, 252);
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 54px ui-monospace, Menlo, monospace';
-  ctx.fillText(`${world.score[0]} — ${world.score[1]}`, CENTRE.x, 318);
-  ctx.font = 'bold 19px system-ui, sans-serif';
-  ctx.fillStyle = '#2ee6cf'; ctx.fillText(TEAMS[0].name, CENTRE.x - 120, 348);
-  ctx.fillStyle = '#ff8a75'; ctx.fillText(TEAMS[1].name, CENTRE.x + 120, 348);
+  ctx.fillStyle = '#ffe066'; ctx.font = 'bold 38px system-ui, sans-serif';
+  ctx.fillText('FULL TIME', CENTRE.x, 254);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 52px ui-monospace, Menlo, monospace';
+  ctx.fillText(`${world.score[0]} — ${world.score[1]}`, CENTRE.x, 316);
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  ctx.fillStyle = '#2ee6cf'; ctx.fillText(TEAMS[0].name, CENTRE.x - 112, 346);
+  ctx.fillStyle = '#ff8a75'; ctx.fillText(TEAMS[1].name, CENTRE.x + 112, 346);
   const total = world.poss[0] + world.poss[1] || 1;
   const possPct = Math.round((world.poss[0] / total) * 100);
-  ctx.fillStyle = '#e8ecf4'; ctx.font = '17px system-ui, sans-serif';
-  ctx.fillText(`Shots  ${world.shots[0]} — ${world.shots[1]}      On target  ${world.onTarget[0]} — ${world.onTarget[1]}`, CENTRE.x, 388);
-  ctx.fillText(`Possession  ${possPct}% — ${100 - possPct}%`, CENTRE.x, 416);
+  ctx.fillStyle = '#e8ecf4'; ctx.font = '16px system-ui, sans-serif';
+  ctx.fillText(`Shots  ${world.shots[0]} — ${world.shots[1]}    On target  ${world.onTarget[0]} — ${world.onTarget[1]}`, CENTRE.x, 384);
+  ctx.fillText(`Possession  ${possPct}% — ${100 - possPct}%`, CENTRE.x, 412);
   const verdict = world.score[0] > world.score[1] ? 'The Lanterns lift the Night Cup!' : world.score[0] < world.score[1] ? 'The Embers take the Night Cup.' : 'Honours shared at the lantern ground.';
-  ctx.fillStyle = '#ffe066'; ctx.font = 'bold 18px system-ui, sans-serif';
-  ctx.fillText(verdict, CENTRE.x, 448);
-  ctx.fillStyle = '#7bf1a8'; ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('PRESS ENTER — PLAY AGAIN', CENTRE.x, 478);
+  ctx.fillStyle = '#ffe066'; ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillText(verdict, CENTRE.x, 444);
+  ctx.fillStyle = '#7bf1a8'; ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.fillText('PRESS ENTER — PLAY AGAIN', CENTRE.x, 472);
   ctx.textAlign = 'left';
 }
 

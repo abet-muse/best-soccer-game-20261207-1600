@@ -23,27 +23,44 @@ export function stageScene(world, name) {
     resetKickoff(world, 0);
     world.phase = 'play'; world.elapsed = 1.2;
     run(world, 0.35);
-  } else if (name === 'attack') {
+  } else if (name === 'buildup') {
     world.score = [1, 0]; world.shots = [4, 2]; world.onTarget = [2, 1];
-    resetKickoff(world, 1);
-    world.phase = 'play'; world.elapsed = world.totalSeconds * 0.38;
-    // A Lantern attack in the final third: carrier, two runners making a
-    // passing triangle, Embers back-pedalling, keeper set on his line.
-    const fw = place(world, 0, 4, right - 300, CENTRE.y + 66);
-    place(world, 0, 3, right - 430, CENTRE.y - 58);
-    place(world, 0, 1, right - 520, CENTRE.y + 130);
-    place(world, 0, 2, right - 560, CENTRE.y - 170);
-    place(world, 1, 1, right - 170, CENTRE.y - 66);
-    place(world, 1, 2, right - 150, CENTRE.y + 96);
-    place(world, 1, 3, right - 260, CENTRE.y + 6);
-    place(world, 1, 4, right - 420, CENTRE.y - 120);
-    world.ball.owner = fw; fw.face = 0;
-    run(world, 0.55);
-    // The carrier slips the pass forward; freeze it mid-flight with a trail.
+    resetKickoff(world, 0);
+    world.phase = 'play'; world.elapsed = world.totalSeconds * 0.32;
+    // A midfield / final-third passing build-up spread across the whole
+    // width — no empty half. The Lantern midfielder has just released a
+    // pass toward the striker; a third Lantern makes a wide run beyond
+    // them, and the Embers press in shape on both sides of the ball.
+    place(world, 0, 0, PITCH.x + 46, CENTRE.y);
+    place(world, 0, 1, 365, CENTRE.y + 112);
+    const passer = place(world, 0, 3, 545, CENTRE.y + 37);
+    const receiver = place(world, 0, 4, 760, CENTRE.y - 53);
+    const runner = place(world, 0, 2, 950, CENTRE.y + 102);
+    place(world, 1, 0, right - 22, CENTRE.y);
+    place(world, 1, 4, 430, CENTRE.y - 88);
+    place(world, 1, 3, 610, CENTRE.y + 77);
+    place(world, 1, 1, 830, CENTRE.y - 8);
+    place(world, 1, 2, right - 105, CENTRE.y - 113);
+    passer.face = Math.atan2(receiver.y - passer.y, receiver.x - passer.x);
+    receiver.face = Math.atan2(CENTRE.y - receiver.y, right - receiver.x);
+    runner.face = -0.45;
+    world.activeIdx = 4; // the active-player marker rings the receiver
+    world.ball.owner = passer;
+    run(world, 0.06);
+    // Release the pass and freeze it halfway between the two Lanterns,
+    // with its trail behind it. The Embers presser approaches from behind
+    // the passer, clear of the ball's lane; nobody can collect it yet
+    // (it is still travelling well above pick-up speed).
     const b = world.ball;
-    b.owner = null; b.x = fw.x + 26; b.y = fw.y - 6;
-    b.vx = 470; b.vy = -120;
-    run(world, 0.16);
+    const dx = receiver.x - passer.x, dy = receiver.y - passer.y;
+    const dd = Math.hypot(dx, dy) || 1;
+    b.owner = null; b.x = passer.x + 24; b.y = passer.y - 4; b.z = 2; b.vz = 30;
+    b.vx = (dx / dd) * 560; b.vy = (dy / dd) * 560;
+    run(world, 0.26);
+    // Motion cues for the render: the three Lanterns involved are running.
+    passer.vx = 105; passer.vy = -28; passer.runPhase = 1.3;
+    receiver.vx = 135; receiver.vy = -18; receiver.runPhase = 2.6;
+    runner.vx = 150; runner.vy = -55; runner.runPhase = 4.1;
   } else if (name === 'goal') {
     world.score = [1, 0]; world.shots = [6, 3]; world.onTarget = [3, 1];
     resetKickoff(world, 1);
@@ -73,10 +90,25 @@ export function stageScene(world, name) {
     resetKickoff(world, 0);
     world.elapsed = world.totalSeconds;
     world.phase = 'full'; world.phaseT = 0.5;
-    // Rest the ball out in the open, clear of the results card, so the frame
-    // still shows the ball alongside the pitch, goals and both teams.
+    // Spread both teams wide around the (now narrower) results card —
+    // card spans x 380–900, y 200–492 — so outfield players of BOTH teams
+    // stay fully visible: Lanterns at the four corners of the card,
+    // Embers along its four sides, keepers on their lines.
+    place(world, 0, 0, PITCH.x + 46, CENTRE.y);
+    place(world, 0, 1, 292, CENTRE.y - 192);
+    place(world, 0, 2, 292, CENTRE.y + 192);
+    place(world, 0, 3, 988, CENTRE.y - 192);
+    place(world, 0, 4, 988, CENTRE.y + 192);
+    place(world, 1, 0, right - 46, CENTRE.y);
+    place(world, 1, 1, CENTRE.x, CENTRE.y - 216);
+    place(world, 1, 2, CENTRE.x, CENTRE.y + 216);
+    place(world, 1, 3, 330, CENTRE.y);
+    place(world, 1, 4, 950, CENTRE.y);
+    // Rest the ball out in the open, clear of the results card and of the
+    // nearest player, so the frame still shows the ball too.
     world.ball.owner = null;
-    world.ball.x = CENTRE.x + 330; world.ball.y = CENTRE.y + 168;
+    world.ball.x = CENTRE.x + 412; world.ball.y = CENTRE.y + 168;
+    world.ball.vx = 0; world.ball.vy = 0; world.ball.z = 0; world.ball.vz = 0;
     for (const p of world.players) if (p.team === 0) p.cheerT = 1.5;
   }
   return world;
