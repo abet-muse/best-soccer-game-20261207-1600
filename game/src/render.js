@@ -86,22 +86,22 @@ function drawGround(ctx, world, time) {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 }
 
-// Sparse confetti for the goal moment only: crisp little flecks seeded
-// deterministically, concentrated in the stands around the goal end (the
-// right side) — never over the pitch or the players.
+// Goal-frame celebration burst: crisp GOLD and WHITE flecks only — clearly
+// distinct from the multicolour crowd dots — seeded deterministically and
+// concentrated in the air above and around the RIGHT goal end: the top
+// stand margin over that end and the right-hand stand. Sparse (54 flecks),
+// stands only, so no fleck ever crosses the pitch or a player's silhouette.
 function drawConfetti(ctx) {
   const rng = makeRng(20261207);
-  const cols = ['#ffe066', '#2ee6cf', '#ff8a75', '#ffffff', '#e599f7'];
-  for (let i = 0; i < 84; i++) {
-    const zone = rng();
+  const cols = ['#ffd94d', '#ffe066', '#ffffff', '#fff6d8'];
+  for (let i = 0; i < 54; i++) {
     let cx, cy;
-    if (zone < 0.45) { cx = 880 + rng() * 372; cy = rng() < 0.5 ? 16 + rng() * 48 : VIEW_H - 64 + rng() * 48; }
-    else if (zone < 0.8) { cx = 1142 + rng() * 118; cy = 96 + rng() * 528; }
-    else { cx = 30 + rng() * (VIEW_W - 60); cy = rng() < 0.5 ? 14 + rng() * 50 : VIEW_H - 64 + rng() * 50; }
+    if (rng() < 0.58) { cx = 856 + rng() * 396; cy = 14 + rng() * 48; }       // top stand, right end
+    else { cx = 1198 + rng() * 64; cy = 100 + rng() * 520; }                 // right stand beside the goal
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate(rng() * 3.14);
     ctx.fillStyle = cols[(rng() * cols.length) | 0];
-    ctx.fillRect(-2.2, -1.2, 4.4, 2.4);
+    ctx.fillRect(-2.6, -1.4, 5.2, 2.8);
     ctx.restore();
   }
 }
@@ -109,7 +109,7 @@ function drawConfetti(ctx) {
 function drawPitch(ctx) {
   const { x, y, w, h } = PITCH;
   for (let i = 0; i < 10; i++) {
-    ctx.fillStyle = i % 2 ? '#1f6a38' : '#1c6234';
+    ctx.fillStyle = i % 2 ? '#216e3a' : '#1a5c31';
     ctx.fillRect(x + (w / 10) * i, y, w / 10, h);
   }
   // Subtle deterministic turf grain over the mow stripes: tiny light and
@@ -125,7 +125,7 @@ function drawPitch(ctx) {
   // the pitch, drawn under the line markings so the lines stay crisp.
   for (const fx of [x + w / 6, CENTRE.x, x + (5 * w) / 6]) {
     const pool = ctx.createRadialGradient(fx, CENTRE.y, 20, fx, CENTRE.y, 310);
-    pool.addColorStop(0, 'rgba(255,246,200,0.055)'); pool.addColorStop(1, 'rgba(255,246,200,0)');
+    pool.addColorStop(0, 'rgba(255,246,200,0.08)'); pool.addColorStop(1, 'rgba(255,246,200,0)');
     ctx.fillStyle = pool; ctx.beginPath(); ctx.arc(fx, CENTRE.y, 310, 0, 6.29); ctx.fill();
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3;
@@ -223,6 +223,18 @@ function drawBallTrail(ctx, world) {
 }
 
 function drawPlayers(ctx, world, input, time) {
+  // The scorer during the GOAL celebration phase: the scoring team's
+  // outfield player nearest the ball (in the staged goal frame, the teal
+  // shooter in the right box). He alone gets the arms-up celebration pose.
+  let celeb = null;
+  if (world.phase === 'goal' && world.lastGoalTeam >= 0) {
+    let bd = Infinity;
+    for (const q of world.players) {
+      if (q.team !== world.lastGoalTeam || q.role === 'gk') continue;
+      const d = (q.x - world.ball.x) ** 2 + (q.y - world.ball.y) ** 2;
+      if (d < bd) { bd = d; celeb = q; }
+    }
+  }
   const sorted = [...world.players].sort((a, b) => a.y - b.y);
   for (const p of sorted) {
     const team = TEAMS[p.team];
@@ -296,6 +308,17 @@ function drawPlayers(ctx, world, input, time) {
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(-20, -6, 3, 0, 6.29); ctx.arc(20, -6, 3, 0, 6.29); ctx.fill();
+    }
+    if (p === celeb) {
+      // Arms-up celebration: two short kit strokes raised in a V with
+      // skin hand dots at the tips — a plain silhouette, no fine detail.
+      ctx.strokeStyle = kit; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-7, -3); ctx.lineTo(-16, -17);
+      ctx.moveTo(7, -3); ctx.lineTo(16, -17);
+      ctx.stroke();
+      ctx.fillStyle = team.skin;
+      ctx.beginPath(); ctx.arc(-16, -17, 2.8, 0, 6.29); ctx.arc(16, -17, 2.8, 0, 6.29); ctx.fill();
     }
     ctx.fillStyle = team.trim;
     ctx.fillRect(-PLAYER_R, -3, PLAYER_R * 2, 4); // chest band
