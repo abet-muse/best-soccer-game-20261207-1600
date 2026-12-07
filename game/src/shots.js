@@ -20,11 +20,13 @@ export function stageScene(world, name) {
   const right = PITCH.x + PITCH.w;
   if (name === 'kickoff') {
     world.score = [0, 0];
+    world.crowdExcite = 0; // calm crowd for the opening frame
     resetKickoff(world, 0);
     world.phase = 'play'; world.elapsed = 1.2;
     run(world, 0.35);
   } else if (name === 'buildup') {
     world.score = [1, 0]; world.shots = [4, 2]; world.onTarget = [2, 1];
+    world.crowdExcite = 0.35; // crowd warming up with the attack
     resetKickoff(world, 0);
     world.phase = 'play'; world.elapsed = world.totalSeconds * 0.32;
     // A midfield / final-third passing build-up spread across the whole
@@ -86,6 +88,7 @@ export function stageScene(world, name) {
     world.crowdExcite = 1;
   } else if (name === 'fulltime') {
     world.score = [2, 1]; world.shots = [8, 5]; world.onTarget = [4, 2];
+    world.crowdExcite = 0.45; // a lively ground behind the results card
     world.poss = [101, 79];
     resetKickoff(world, 0);
     world.elapsed = world.totalSeconds;
